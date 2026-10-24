@@ -1,0 +1,10 @@
+Ayb
+Copyright 2026 Arayik Harutyunyan
+
+At runtime Ayb downloads and runs the Eclipse JDT Language Server (EPL-2.0,
+https://github.com/eclipse-jdtls/eclipse.jdt.ls). It is not redistributed with Ayb.
+
+Bundled libraries: TamboUI (MIT), Eclipse LSP4J (EPL-2.0), Gson (Apache-2.0),
+picocli (Apache-2.0), JLine (BSD-3-Clause).
+
+Icons are glyphs from the user's Nerd Font (https://www.nerdfonts.com); no icon files are included.

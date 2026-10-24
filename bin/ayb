@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Starts Ayb with a JDK 25 runtime. Usage: ayb [project-folder]
+set -euo pipefail
+
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+jar="$here/../ayb-app/target/ayb.jar"
+
+if [[ ! -f "$jar" ]]; then
+    echo "ayb: $jar is missing — build it first with ./mvnw package" >&2
+    exit 1
+fi
+
+java_major() {
+    "$1" -XshowSettings:properties -version 2>&1 | awk -F'= ' '/java.specification.version/ {print $2}'
+}
+
+java=""
+if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" && "$(java_major "$JAVA_HOME/bin/java")" -ge 25 ]]; then
+    java="$JAVA_HOME/bin/java"
+elif [[ -x /usr/libexec/java_home ]] && home="$(/usr/libexec/java_home -v 25+ 2>/dev/null)"; then
+    java="$home/bin/java"
+elif command -v java >/dev/null && [[ "$(java_major "$(command -v java)")" -ge 25 ]]; then
+    java="$(command -v java)"
+fi
+
+if [[ -z "$java" ]]; then
+    echo "ayb: needs Java 25 or newer. Install a JDK 25 or point JAVA_HOME at one." >&2
+    exit 1
+fi
+
+exec "$java" --enable-native-access=ALL-UNNAMED -XX:+UseSerialGC -Xss2m -jar "$jar" "$@"

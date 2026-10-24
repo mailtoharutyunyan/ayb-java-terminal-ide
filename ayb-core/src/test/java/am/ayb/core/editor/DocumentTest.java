@@ -131,6 +131,10 @@ class DocumentTest {
         doc.type("int x;");
         assertThat(doc.isModified()).isTrue();
 
+        doc.undo();
+        assertThat(doc.isModified()).as("undo back to the saved text").isFalse();
+        doc.redo();
+
         doc.save();
         assertThat(doc.isModified()).isFalse();
         assertThat(Files.readString(file)).isEqualTo("class A {int x;}");

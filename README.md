@@ -28,13 +28,16 @@ bin/ayb --no-java-server .                # edit without starting jdtls
 
 Run the tests that start a real jdtls with `./mvnw verify -Pintegration`.
 
+`tools/e2e/run.sh` drives the real app through tmux — key presses, mouse clicks and a live
+jdtls — against the sample project in `~/Desktop/ayb-demo` and prints a pass/fail line per check.
+
 ## Keys
 
 | Keys | Action |
 |---|---|
 | Ctrl+P | Search files and classes |
 | Ctrl+T | Show or hide the project tree |
-| Ctrl+J | Show or hide problems |
+| Ctrl+G or Ctrl+6 | Show or hide problems |
 | Ctrl+K | Show or hide the structure of the file |
 | Ctrl+Space | Complete code (also opens after typing `.`) |
 | Ctrl+B, F12, Ctrl+click | Go to definition |

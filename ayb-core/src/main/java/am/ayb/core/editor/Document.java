@@ -31,7 +31,9 @@ public final class Document {
     private TextPosition anchor;          // the other end of the selection, or null when nothing is selected
     private int preferredColumn = -1;     // remembered column for up/down movement through short lines
     private int version;
-    private int savedVersion;
+    private String savedText;
+    private int modifiedCheckedVersion = -1;
+    private boolean modified;
 
     /** One reversible change: {@code removed} was replaced by {@code inserted} at {@code at}. */
     private record Edit(TextPosition at, String removed, String inserted, TextPosition caretBefore, TextPosition caretAfter, boolean typing) {
@@ -44,6 +46,7 @@ public final class Document {
     public Document(Path file, String text) {
         this.file = file;
         this.buffer = new TextBuffer(text);
+        this.savedText = buffer.text();
     }
 
     public static Document open(Path file) throws IOException {
@@ -70,13 +73,20 @@ public final class Document {
         return version;
     }
 
+    /** True when the text differs from the file on disk — undoing back to the saved text clears it. */
     public boolean isModified() {
-        return version != savedVersion;
+        if (modifiedCheckedVersion != version) {
+            modified = !buffer.text().equals(savedText);
+            modifiedCheckedVersion = version;
+        }
+        return modified;
     }
 
     public void save() throws IOException {
-        Files.writeString(file, buffer.text(), StandardCharsets.UTF_8);
-        savedVersion = version;
+        String text = buffer.text();
+        Files.writeString(file, text, StandardCharsets.UTF_8);
+        savedText = text;
+        modifiedCheckedVersion = -1;
     }
 
     // ---- selection --------------------------------------------------------------------

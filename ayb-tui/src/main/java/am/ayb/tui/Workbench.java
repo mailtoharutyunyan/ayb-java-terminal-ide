@@ -71,6 +71,7 @@ public final class Workbench {
     private boolean showStructure = true;
     private int treeWidth = -1;        // -1 until the first frame picks a width from the screen size
     private long lastEditTime;
+    private boolean completeAfterEdit;   // ask for completion once the server has the new text
     private ServerStatus status = ServerStatus.of(ServerStatus.State.STOPPED, "");
     private volatile List<Path> fileIndex = List.of();
 
@@ -203,7 +204,8 @@ public final class Workbench {
             toggleTree();
             return;
         }
-        if ((key.hasCtrl() && key.isCharIgnoreCase('j')) || (key.hasAlt() && key.isChar('6'))) {
+        // Ctrl+J cannot work: terminals send it as the same byte as Enter. Ctrl+6 arrives as Ctrl+^.
+        if ((key.hasCtrl() && (key.isCharIgnoreCase('g') || key.isChar('^'))) || (key.hasAlt() && key.isChar('6'))) {
             toggleProblems();
             return;
         }
@@ -330,9 +332,7 @@ public final class Workbench {
                 case CHAR -> {
                     String text = key.string();
                     doc.type(text);
-                    if (text.equals(".")) {
-                        requestCompletion(editor);
-                    }
+                    completeAfterEdit = text.equals(".");
                 }
                 default -> {
                 }
@@ -417,6 +417,12 @@ public final class Workbench {
         if (doc.version() != versionBefore) {
             language.changed(doc.file(), doc.text());
             lastEditTime = System.currentTimeMillis();
+        }
+        if (completeAfterEdit) {
+            // Only now: the server must see the typed "." before it is asked what can follow it.
+            completeAfterEdit = false;
+            requestCompletion(editor);
+            return;
         }
         if (completion != null) {
             TextPosition caret = doc.caret();

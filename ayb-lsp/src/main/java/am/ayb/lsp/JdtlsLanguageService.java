@@ -184,7 +184,7 @@ public final class JdtlsLanguageService implements LanguageService {
         params.setInitializationOptions(Map.of(
                 "bundles", List.of(),
                 "workspaceFolders", List.of(rootUri),
-                "settings", Map.of("java", Map.of()),
+                "settings", Map.of("java", Map.of("import", Map.of("generatesMetadataFilesAtProjectRoot", false))),
                 "extendedClientCapabilities", Map.of(
                         "progressReportProvider", true,
                         "classFileContentsSupport", true)));

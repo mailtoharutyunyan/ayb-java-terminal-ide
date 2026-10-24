@@ -37,7 +37,10 @@ public final class JdtlsCommand {
                 "-Xmx2G",
                 "-XX:+UseParallelGC",
                 "-Dsun.zip.disableMemoryMapping=true",
-                "-DDetectVMInstallationsJob.disabled=true"));
+                "-DDetectVMInstallationsJob.disabled=true",
+                // Keep Eclipse's .project/.classpath/.settings out of the user's project; jdtls reads
+                // this as a system property at startup (the VS Code extension passes it the same way).
+                "-Djava.import.generatesMetadataFilesAtProjectRoot=false"));
         if (javaFeatureVersion >= 24) {
             // Newer JDKs cap XML entity sizes, which breaks reading large Maven POMs.
             command.add("-Djdk.xml.maxGeneralEntitySizeLimit=0");

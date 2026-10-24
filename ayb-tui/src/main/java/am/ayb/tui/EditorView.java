@@ -144,7 +144,7 @@ final class EditorView {
     private static final String[][] SHORTCUTS = {
             {"Search everywhere", "Ctrl+P"},
             {"Project view", "Ctrl+T"},
-            {"Problems", "Ctrl+J"},
+            {"Problems", "Ctrl+G"},
             {"Structure", "Ctrl+K"},
             {"Go to definition", "Ctrl+B"},
             {"Complete code", "Ctrl+Space"},
@@ -253,7 +253,9 @@ final class EditorView {
     private void renderBreadcrumbs(Buffer buffer, Rect row, OpenEditor editor) {
         Style base = Style.create().fg(Theme.GRAY10).bg(Theme.GRAY1);
         Draw.fill(buffer, row, base);
-        List<OutlineNode> path = OutlineNode.pathTo(editor.outline, editor.document.caret());
+        // Like IntelliJ, breadcrumbs start at the type: the package line is not shown.
+        List<OutlineNode> path = OutlineNode.pathTo(editor.outline.stream()
+                .filter(n -> n.kind() != am.ayb.core.lang.Symbol.Kind.PACKAGE).toList(), editor.document.caret());
         int x = row.left() + gutterWidth;
         for (int i = 0; i < path.size(); i++) {
             OutlineNode node = path.get(i);

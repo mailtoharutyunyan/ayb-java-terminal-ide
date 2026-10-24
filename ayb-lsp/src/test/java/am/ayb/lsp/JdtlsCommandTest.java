@@ -26,7 +26,8 @@ class JdtlsCommandTest {
         assertThat(command).containsSequence("-jar", launcher.toString())
                 .containsSequence("-configuration", "/cache/config")
                 .containsSequence("-data", "/cache/data")
-                .contains("-Declipse.application=org.eclipse.jdt.ls.core.id1");
+                .contains("-Declipse.application=org.eclipse.jdt.ls.core.id1")
+                .contains("-Djava.import.generatesMetadataFilesAtProjectRoot=false");
     }
 
     @Test

@@ -70,4 +70,5 @@ keys. Alt+1 and Alt+6 also toggle the tree and problems if your terminal sends O
 | `ayb-tui` | The terminal interface: views, popups, theme, icons, input handling. |
 | `ayb-app` | Command line entry point and wiring. |
 
-See [docs/SPEC.md](docs/SPEC.md) for the roadmap and [docs/adr](docs/adr) for design decisions.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for every step still ahead and how to pick the work up,
+[docs/SPEC.md](docs/SPEC.md) for what each version contains, and [docs/adr](docs/adr) for design decisions.

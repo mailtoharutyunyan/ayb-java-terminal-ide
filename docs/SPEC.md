@@ -38,6 +38,8 @@ Colours are matched by value; no JetBrains code, icons or files are used.
 
 ## Next
 
+The detailed, step-by-step plan is in [ROADMAP.md](ROADMAP.md).
+
 | Version | Scope |
 |---|---|
 | v0.3 | Hover documentation, find in file, rename (Shift+F6), recent files; JUnit and Spring Boot run configurations; program input |

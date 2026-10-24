@@ -34,6 +34,7 @@ final class EditorView {
     private Rect tabRow = Rect.ZERO;
     private Rect textArea = Rect.ZERO;
     private Rect problemsWidget = Rect.ZERO;
+    private final java.util.Set<Integer> runMarkerRows = new java.util.HashSet<>();   // screen rows showing ▶
     private int gutterWidth;
 
     // ---- layout queries used by mouse handling ------------------------------------------
@@ -44,6 +45,11 @@ final class EditorView {
 
     boolean inText(int x, int y) {
         return y >= textArea.top() && y < textArea.bottom() && x >= textArea.left() - gutterWidth && x < textArea.right();
+    }
+
+    /** True for a click on a ▶ in the gutter. */
+    boolean onRunMarker(int x, int y) {
+        return runMarkerRows.contains(y) && x >= textArea.left() - gutterWidth && x < textArea.left() - 1;
     }
 
     boolean onProblemsWidget(int x, int y) {
@@ -147,6 +153,7 @@ final class EditorView {
             {"Problems", "Ctrl+G"},
             {"Structure", "Ctrl+K"},
             {"Go to definition", "Ctrl+B"},
+            {"Run", "Ctrl+R"},
             {"Complete code", "Ctrl+Space"},
             {"Save", "Ctrl+S"}};
 
@@ -177,6 +184,8 @@ final class EditorView {
         editor.scrollTop = Math.clamp(editor.scrollTop, 0, Math.max(0, lineCount - 1));
 
         List<JavaLexer.LineTokens> highlighting = editor.highlighting();
+        runMarkerRows.clear();
+        var main = editor.mainClass();
         TextRange selection = doc.hasSelection() ? doc.selection() : null;
         TextPosition caret = doc.caret();
 
@@ -190,6 +199,11 @@ final class EditorView {
             Color background = caretLine && selection == null ? Theme.CARET_ROW : Theme.GRAY1;
             Draw.fill(buffer, new Rect(body.left(), y, body.width(), 1), Style.create().bg(background));
             renderGutter(buffer, body.left(), y, digits, lineIndex, caretLine, editor.diagnostics, background);
+            if (main.isPresent() && (main.get().classLine() == lineIndex || main.get().mainLine() == lineIndex)
+                    && editor.diagnostics.stream().noneMatch(d -> d.range().start().line() == lineIndex)) {
+                buffer.set(body.left() + digits + 3, y, new Cell(Icons.RUN, Style.create().fg(Theme.GREEN).bg(background)));
+                runMarkerRows.add(y);
+            }
             renderLine(buffer, y, editor, lineIndex, highlighting.isEmpty() ? null : highlighting.get(lineIndex), selection, background);
         }
         renderErrorStripe(buffer, body, editor);

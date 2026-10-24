@@ -77,6 +77,13 @@ if [[ -n "${mx:-}" ]]; then click $((mx + 2)) $my; click $((mx + 2)) $my; check 
 read -r tx ty < <(cell_of "LoanService.java" 1)
 if [[ -n "${tx:-}" ]]; then click $((tx + 2)) $ty; check "clicking a tab switches to it" "class LoanService" 5; fi
 
+# Run: Ctrl+R builds and runs Main, the Run tool window shows its output
+open_file "main.java"
+check "gutter shows a run marker next to main" $'\U000F040A' 5
+keys C-r
+check "Ctrl+R runs Main and shows its output" "Head First Java by Kathy Sierra" 60
+check "Run shows the exit code" "Process finished with exit code 0" 30
+
 # Quit: modified files ask for a second Ctrl+Q
 keys C-q; keys C-q; sleep 1
 if tmux has-session -t $T 2>/dev/null && screen | grep -q "ayb-demo"; then echo "FAIL  Ctrl+Q twice quits"; fail=$((fail+1)); else echo "PASS  Ctrl+Q quits"; pass=$((pass+1)); fi

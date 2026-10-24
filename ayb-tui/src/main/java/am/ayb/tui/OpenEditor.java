@@ -23,6 +23,8 @@ final class OpenEditor {
     int outlineVersion = -1;   // document version the outline was computed for
     int outlineRequested = -1; // version an outline request is in flight for
 
+    private int mainVersion = -1;
+    private java.util.Optional<am.ayb.core.run.MainClass> mainClass = java.util.Optional.empty();
     private int highlightedVersion = -1;
     private List<JavaLexer.LineTokens> highlighting = List.of();
 
@@ -52,6 +54,19 @@ final class OpenEditor {
             highlightedVersion = document.version();
         }
         return highlighting;
+    }
+
+    /** The runnable main class of this file, if any; recomputed only after edits. */
+    java.util.Optional<am.ayb.core.run.MainClass> mainClass() {
+        if (mainVersion != document.version()) {
+            java.util.List<String> lines = new java.util.ArrayList<>(document.buffer().lineCount());
+            for (int i = 0; i < document.buffer().lineCount(); i++) {
+                lines.add(document.buffer().line(i));
+            }
+            mainClass = am.ayb.core.run.MainClass.find(document.file().getFileName().toString(), lines);
+            mainVersion = document.version();
+        }
+        return mainClass;
     }
 
     long errorCount() {

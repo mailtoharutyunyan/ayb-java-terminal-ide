@@ -56,6 +56,11 @@ final class OfflineLanguageService implements LanguageService {
     }
 
     @Override
+    public CompletableFuture<am.ayb.core.lang.RunTarget> prepareRun(Path file) {
+        return CompletableFuture.failedFuture(new IllegalStateException("Running needs the Java server; start Ayb without --no-java-server."));
+    }
+
+    @Override
     public void onDiagnostics(DiagnosticsListener listener) {
     }
 

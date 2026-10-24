@@ -222,6 +222,7 @@ class WorkbenchTest {
         @Override public CompletableFuture<List<Location>> definition(Path file, TextPosition position) { return CompletableFuture.completedFuture(List.of()); }
         @Override public CompletableFuture<List<Symbol>> workspaceSymbols(String query) { return CompletableFuture.completedFuture(List.of()); }
         @Override public CompletableFuture<List<OutlineNode>> outline(Path file) { return CompletableFuture.completedFuture(List.of()); }
+        @Override public CompletableFuture<am.ayb.core.lang.RunTarget> prepareRun(Path file) { return new CompletableFuture<>(); }
         @Override public void onDiagnostics(DiagnosticsListener listener) { }
         @Override public void onStatus(StatusListener listener) { listener.statusChanged(ServerStatus.of(ServerStatus.State.READY, "")); }
         @Override public void close() { }

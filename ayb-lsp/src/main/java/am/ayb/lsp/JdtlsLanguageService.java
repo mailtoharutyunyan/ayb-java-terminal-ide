@@ -5,6 +5,7 @@ import am.ayb.core.lang.Diagnostic;
 import am.ayb.core.lang.LanguageService;
 import am.ayb.core.lang.Location;
 import am.ayb.core.lang.OutlineNode;
+import am.ayb.core.lang.RunTarget;
 import am.ayb.core.lang.ServerStatus;
 import am.ayb.core.lang.Symbol;
 import am.ayb.core.text.TextPosition;
@@ -22,6 +23,7 @@ import org.eclipse.lsp4j.DidSaveTextDocumentParams;
 import org.eclipse.lsp4j.DocumentSymbol;
 import org.eclipse.lsp4j.DocumentSymbolCapabilities;
 import org.eclipse.lsp4j.DocumentSymbolParams;
+import org.eclipse.lsp4j.ExecuteCommandParams;
 import org.eclipse.lsp4j.InitializeParams;
 import org.eclipse.lsp4j.InitializedParams;
 import org.eclipse.lsp4j.PublishDiagnosticsCapabilities;
@@ -37,6 +39,10 @@ import org.eclipse.lsp4j.WindowClientCapabilities;
 import org.eclipse.lsp4j.WorkspaceClientCapabilities;
 import org.eclipse.lsp4j.WorkspaceFolder;
 import org.eclipse.lsp4j.WorkspaceSymbolParams;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import org.eclipse.lsp4j.jsonrpc.Launcher;
 import org.eclipse.lsp4j.services.LanguageServer;
 
@@ -74,7 +80,7 @@ public final class JdtlsLanguageService implements LanguageService {
 
     private final Object lock = new Object();
     private final Map<String, OpenDocument> openDocuments = new LinkedHashMap<>();
-    private LanguageServer server;
+    private JdtlsServer server;
     private Process process;
     private volatile ServerStatus status = ServerStatus.of(ServerStatus.State.STOPPED, "");
 
@@ -123,15 +129,15 @@ public final class JdtlsLanguageService implements LanguageService {
         String rootUri = LspConversions.uri(projectRoot);
         List<WorkspaceFolder> folders = List.of(new WorkspaceFolder(rootUri, projectRoot.getFileName().toString()));
         AybLanguageClient client = new AybLanguageClient(this::publishDiagnostics, this::publishStatus, folders);
-        Launcher<LanguageServer> launcher = new Launcher.Builder<LanguageServer>()
+        Launcher<JdtlsServer> launcher = new Launcher.Builder<JdtlsServer>()
                 .setLocalService(client)
-                .setRemoteInterface(LanguageServer.class)
+                .setRemoteInterface(JdtlsServer.class)
                 .setInput(started.getInputStream())
                 .setOutput(started.getOutputStream())
                 .setExecutorService(executor)
                 .create();
         launcher.startListening();
-        LanguageServer remote = launcher.getRemoteProxy();
+        JdtlsServer remote = launcher.getRemoteProxy();
 
         publishStatus(ServerStatus.of(ServerStatus.State.IMPORTING, "Importing " + projectRoot.getFileName()));
         remote.initialize(initializeParams(rootUri, folders)).join();
@@ -337,6 +343,65 @@ public final class JdtlsLanguageService implements LanguageService {
     }
 
     @Override
+    public CompletableFuture<RunTarget> prepareRun(Path file) {
+        JdtlsServer ready = readyServer();
+        if (ready == null) {
+            return CompletableFuture.failedFuture(new IllegalStateException("The Java server is still starting. Try again in a moment."));
+        }
+        String uri = LspConversions.uri(file);
+        return ready.buildWorkspace(false).thenCompose(result -> {
+            String outcome = buildOutcome(result);
+            if (outcome.equals("FAILED") || outcome.equals("CANCELLED")) {
+                throw new BuildFailedException("Build " + outcome.toLowerCase() + ". See the Problems tool window.");
+            }
+            boolean withErrors = outcome.equals("WITH_ERROR");
+            ExecuteCommandParams classpath = new ExecuteCommandParams("java.project.getClasspaths",
+                    List.of(uri, Map.of("scope", "runtime")));
+            return ready.getWorkspaceService().executeCommand(classpath).thenApply(answer -> runTarget(answer, withErrors));
+        });
+    }
+
+    /** jdtls sends the build status as an enum ordinal or name, depending on the version. */
+    private static String buildOutcome(Object result) {
+        String[] names = {"FAILED", "SUCCEED", "WITH_ERROR", "CANCELLED"};
+        if (result instanceof JsonPrimitive primitive) {
+            if (primitive.isNumber()) {
+                int index = primitive.getAsInt();
+                return index >= 0 && index < names.length ? names[index] : "FAILED";
+            }
+            return primitive.getAsString();
+        }
+        if (result instanceof Number number) {
+            return names[Math.clamp(number.intValue(), 0, names.length - 1)];
+        }
+        return String.valueOf(result);
+    }
+
+    private RunTarget runTarget(Object answer, boolean withErrors) {
+        JsonObject json = answer instanceof JsonObject object ? object : new Gson().toJsonTree(answer).getAsJsonObject();
+        List<String> classpath = strings(json, "classpaths");
+        List<String> modulepath = strings(json, "modulepaths");
+        Path root = projectRoot;
+        if (json.has("projectRoot") && !json.get("projectRoot").isJsonNull()) {
+            Path reported = LspConversions.path(json.get("projectRoot").getAsString());
+            if (reported != null) {
+                root = reported;
+            }
+        }
+        return new RunTarget(root, classpath, modulepath, withErrors);
+    }
+
+    private static List<String> strings(JsonObject json, String member) {
+        List<String> values = new ArrayList<>();
+        if (json.has(member) && json.get(member).isJsonArray()) {
+            for (JsonElement element : json.getAsJsonArray(member)) {
+                values.add(element.getAsString());
+            }
+        }
+        return values;
+    }
+
+    @Override
     public void onDiagnostics(DiagnosticsListener listener) {
         diagnosticsListeners.add(listener);
     }
@@ -349,7 +414,7 @@ public final class JdtlsLanguageService implements LanguageService {
 
     @Override
     public void close() {
-        LanguageServer running;
+        JdtlsServer running;
         Process runningProcess;
         synchronized (lock) {
             running = server;
@@ -378,7 +443,7 @@ public final class JdtlsLanguageService implements LanguageService {
         executor.shutdownNow();
     }
 
-    private LanguageServer readyServer() {
+    private JdtlsServer readyServer() {
         synchronized (lock) {
             return status.isReady() ? server : null;
         }

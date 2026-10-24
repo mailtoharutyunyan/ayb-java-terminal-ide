@@ -34,6 +34,19 @@ public interface LanguageService extends AutoCloseable {
     /** The structure of one file: its classes and their members, nested. */
     CompletableFuture<List<OutlineNode>> outline(Path file);
 
+    /**
+     * Compiles the project and returns the runtime class path for a file's project. Fails
+     * with {@link BuildFailedException} when the code does not compile.
+     */
+    CompletableFuture<RunTarget> prepareRun(Path file);
+
+    /** The project has compile errors, so nothing can be run until they are fixed. */
+    final class BuildFailedException extends RuntimeException {
+        public BuildFailedException(String message) {
+            super(message);
+        }
+    }
+
     void onDiagnostics(DiagnosticsListener listener);
 
     void onStatus(StatusListener listener);

@@ -42,7 +42,10 @@ import java.util.function.Consumer;
  */
 public final class Workbench {
 
-    private enum Focus { TREE, EDITOR, PROBLEMS, STRUCTURE }
+    private enum Focus { TREE, EDITOR, PROBLEMS, STRUCTURE, RUN }
+
+    /** Which tool window the bottom area shows; like IntelliJ, one at a time. */
+    private enum Bottom { PROBLEMS, RUN }
 
     private static final int STRIPE_WIDTH = 4;
     private static final long OUTLINE_DELAY_MILLIS = 400;
@@ -58,6 +61,10 @@ public final class Workbench {
     private final EditorView editorView = new EditorView();
     private final ProblemsView problems;
     private final StructureView structure = new StructureView();
+    private final RunView runView = new RunView();
+    private final RunController runs;
+    private Rect runWidget = Rect.ZERO;
+    private Rect stopWidget = Rect.ZERO;
     private final StatusBar statusBar = new StatusBar();
     private final Clipboard clipboard = new Clipboard();
     private final String branch;
@@ -67,7 +74,8 @@ public final class Workbench {
     private int active;
     private Focus focus = Focus.TREE;
     private boolean showTree = true;
-    private boolean showProblems;
+    private boolean showBottom;
+    private Bottom bottom = Bottom.PROBLEMS;
     private boolean showStructure = true;
     private int treeWidth = -1;        // -1 until the first frame picks a width from the screen size
     private long lastEditTime;
@@ -89,7 +97,7 @@ public final class Workbench {
     private Rect structureArea = Rect.ZERO;
     private Rect treeArea = Rect.ZERO;
     private Rect editorArea = Rect.ZERO;
-    private Rect problemsArea = Rect.ZERO;
+    private Rect bottomArea = Rect.ZERO;
     private Rect statusArea = Rect.ZERO;
     private Rect screen = Rect.ZERO;
 
@@ -108,6 +116,7 @@ public final class Workbench {
         this.tree = new ProjectView(project.rootNode(), shortPath(project.root()));
         this.problems = new ProblemsView(project.root());
         this.branch = readBranch(project.root());
+        this.runs = new RunController(language, ui, () -> dirty.set(true));
 
         language.onStatus(newStatus -> post(() -> status = newStatus));
         language.onDiagnostics((file, list) -> post(() -> applyDiagnostics(file, list)));
@@ -225,6 +234,14 @@ public final class Workbench {
             closeTab(active);
             return;
         }
+        if (key.hasCtrl() && key.isCharIgnoreCase('r')) {
+            runCurrent();
+            return;
+        }
+        if (key.hasCtrl() && key.isKey(KeyCode.F2)) {
+            runs.stop();
+            return;
+        }
         if (key.isKey(KeyCode.F2)) {
             nextProblemInFile();
             return;
@@ -233,6 +250,15 @@ public final class Workbench {
             case TREE -> onTreeKey(key);
             case PROBLEMS -> onProblemsKey(key);
             case STRUCTURE -> onStructureKey(key);
+            case RUN -> {
+                if (key.isKey(KeyCode.ESCAPE)) {
+                    focus = editors.isEmpty() ? Focus.TREE : Focus.EDITOR;
+                } else if (key.isUp() || key.isPageUp()) {
+                    scrollRun(key.isPageUp() ? -10 : -1);
+                } else if (key.isDown() || key.isPageDown()) {
+                    scrollRun(key.isPageDown() ? 10 : 1);
+                }
+            }
             case EDITOR -> onEditorKey(key);
         }
     }
@@ -537,6 +563,10 @@ public final class Workbench {
         if (toolbarArea.contains(x, y)) {
             if (searchButton.contains(x, y)) {
                 openSearch();
+            } else if (runWidget.contains(x, y)) {
+                runCurrent();
+            } else if (stopWidget.contains(x, y)) {
+                runs.stop();
             }
         } else if (stripeArea.contains(x, y)) {
             clickStripe(y);
@@ -566,10 +596,25 @@ public final class Workbench {
             } else {
                 clickTree(x, y, doubleClick);
             }
-        } else if (showProblems && problemsArea.contains(x, y)) {
+        } else if (showBottom && bottom == Bottom.RUN && bottomArea.contains(x, y)) {
+            focus = Focus.RUN;
+            var action = runView.actionAt(x, y);
+            if (action.isPresent()) {
+                switch (action.get()) {
+                    case RERUN -> runs.rerun();
+                    case STOP -> runs.stop();
+                    case HIDE -> {
+                        showBottom = false;
+                        focus = editors.isEmpty() ? Focus.TREE : Focus.EDITOR;
+                    }
+                }
+            } else {
+                runView.linkAt(x, y).ifPresent(this::openLink);
+            }
+        } else if (showBottom && bottomArea.contains(x, y)) {
             focus = Focus.PROBLEMS;
             if (problems.headerAction(x, y).isPresent()) {
-                showProblems = false;
+                showBottom = false;
                 focus = editors.isEmpty() ? Focus.TREE : Focus.EDITOR;
                 return true;
             }
@@ -591,6 +636,8 @@ public final class Workbench {
                     activate(hit[0]);
                 }
             });
+        } else if (editorView.onRunMarker(x, y)) {
+            runCurrent();
         } else if (editorView.inText(x, y)) {
             clickEditor(mouse, x, y, doubleClick);
         }
@@ -605,6 +652,8 @@ public final class Workbench {
             openSearch();
         } else if (y == stripeArea.bottom() - 2) {
             toggleProblems();
+        } else if (y == stripeArea.bottom() - 4) {
+            toggleRun();
         }
     }
 
@@ -669,7 +718,9 @@ public final class Workbench {
             search.scrollBy(lines > 0 ? 1 : -1);
         } else if (showTree && treeArea.contains(x, y)) {
             tree.scrollBy(lines);
-        } else if (showProblems && problemsArea.contains(x, y)) {
+        } else if (showBottom && bottom == Bottom.RUN && bottomArea.contains(x, y)) {
+            scrollRun(lines);
+        } else if (showBottom && bottomArea.contains(x, y)) {
             problems.scrollBy(lines);
         } else if (showStructure && structureArea.contains(x, y)) {
             structure.scrollBy(lines);
@@ -830,13 +881,64 @@ public final class Workbench {
     }
 
     private void toggleProblems() {
-        if (showProblems && focus == Focus.PROBLEMS) {
-            showProblems = false;
+        if (showBottom && bottom == Bottom.PROBLEMS && focus == Focus.PROBLEMS) {
+            showBottom = false;
             focus = editors.isEmpty() ? Focus.TREE : Focus.EDITOR;
         } else {
-            showProblems = true;
+            showBottom = true;
+            bottom = Bottom.PROBLEMS;
             focus = Focus.PROBLEMS;
         }
+    }
+
+    private void toggleRun() {
+        if (showBottom && bottom == Bottom.RUN && focus == Focus.RUN) {
+            showBottom = false;
+            focus = editors.isEmpty() ? Focus.TREE : Focus.EDITOR;
+        } else {
+            showBottom = true;
+            bottom = Bottom.RUN;
+            focus = Focus.RUN;
+        }
+    }
+
+    /** Ctrl+R: run the main class of the open file, or repeat the last run — like IntelliJ's Run. */
+    private void runCurrent() {
+        OpenEditor editor = activeEditor();
+        RunController.Configuration configuration = null;
+        if (editor != null && editor.mainClass().isPresent()) {
+            configuration = new RunController.Configuration(editor.document.file(), editor.mainClass().get());
+        } else if (runs.lastConfiguration() != null) {
+            configuration = runs.lastConfiguration();
+        }
+        if (configuration == null) {
+            showNotice("This file has no main method to run");
+            return;
+        }
+        for (OpenEditor open : editors) {
+            if (open.document.isModified()) {
+                save(open);
+            }
+        }
+        showBottom = true;
+        bottom = Bottom.RUN;
+        runView.followNewOutput();
+        runs.run(configuration);
+    }
+
+    private void scrollRun(int lines) {
+        if (runs.session() != null) {
+            runView.scrollBy(lines, runs.session().console().lineCount());
+        }
+    }
+
+    /** Opens "File.java:42" from a stack trace: the first project file with that name. */
+    private void openLink(RunView.Link link) {
+        fileIndex.stream()
+                .filter(path -> path.getFileName().toString().equals(link.fileName()))
+                .findFirst()
+                .ifPresentOrElse(path -> openFile(project.root().resolve(path), new TextPosition(Math.max(0, link.line() - 1), 0)),
+                        () -> showNotice(link.fileName() + " is not part of this project"));
     }
 
     private void openSearch() {
@@ -996,7 +1098,7 @@ public final class Workbench {
         Draw.verticalLine(buffer, stripeArea.right(), top, top + contentHeight, Theme.BORDER);
         Draw.verticalLine(buffer, rightStripeArea.left() - 1, top, top + contentHeight, Theme.BORDER);
 
-        int problemsHeight = showProblems ? Math.clamp(contentHeight * 30 / 100, 6, contentHeight / 2) : 0;
+        int problemsHeight = showBottom ? Math.clamp(contentHeight * 30 / 100, 6, contentHeight / 2) : 0;
         int mainHeight = contentHeight - problemsHeight;
 
         int structureWidth = showStructure && screen.width() >= 120 ? Math.clamp(screen.width() * 18 / 100, 24, 44) : 0;
@@ -1017,7 +1119,7 @@ public final class Workbench {
             treeArea = Rect.ZERO;
         }
         editorArea = new Rect(left, top, Math.max(1, right - left), mainHeight);
-        problemsArea = showProblems ? new Rect(stripeArea.right() + 1, top + mainHeight, rightStripeArea.left() - stripeArea.right() - 2, problemsHeight) : Rect.ZERO;
+        bottomArea = showBottom ? new Rect(stripeArea.right() + 1, top + mainHeight, rightStripeArea.left() - stripeArea.right() - 2, problemsHeight) : Rect.ZERO;
 
         boolean popupOpen = search != null;
         if (showTree) {
@@ -1031,8 +1133,10 @@ public final class Workbench {
             }
             structure.render(buffer, structureArea, focus == Focus.STRUCTURE && !popupOpen, editor != null);
         }
-        if (showProblems) {
-            problems.render(buffer, problemsArea, focus == Focus.PROBLEMS && !popupOpen);
+        if (showBottom && bottom == Bottom.RUN) {
+            runView.render(buffer, bottomArea, runs.session(), runs.isRunning(), focus == Focus.RUN && !popupOpen);
+        } else if (showBottom) {
+            problems.render(buffer, bottomArea, focus == Focus.PROBLEMS && !popupOpen);
         }
 
         statusBar.render(buffer, statusArea, project.root(), editor == null ? null : editor.document.file(), status,
@@ -1068,6 +1172,20 @@ public final class Workbench {
         }
         int sx = toolbarArea.right() - 4;
         searchButton = new Rect(sx - 1, y, 3, 1);
+
+        // Run widget: the configuration name, then Run and Stop, as in IntelliJ's main toolbar.
+        OpenEditor editor = activeEditor();
+        String configuration = editor != null && editor.mainClass().isPresent() ? editor.mainClass().get().simpleName()
+                : runs.lastConfiguration() != null ? runs.lastConfiguration().name() : "";
+        int stopX = sx - 4;
+        int runX = stopX - 3;
+        stopWidget = new Rect(stopX - 1, y, 3, 1);
+        runWidget = new Rect(runX - 1 - Draw.width(configuration) - 2, y, Draw.width(configuration) + 5, 1);
+        if (!configuration.isEmpty()) {
+            Draw.text(buffer, runX - Draw.width(configuration) - 2, y, toolbarArea.right(), configuration, base.fg(Theme.GRAY10));
+        }
+        buffer.set(runX, y, new Cell(Icons.RUN, base.fg(configuration.isEmpty() ? Theme.GRAY7 : Theme.GREEN)));
+        buffer.set(stopX, y, new Cell(Icons.STOP, base.fg(runs.isRunning() ? Theme.RED : Theme.GRAY7)));
         buffer.set(sx, y, new Cell(Icons.SEARCH, base.fg(search != null ? Theme.WHITE : Theme.GRAY10)));
     }
 
@@ -1079,8 +1197,9 @@ public final class Workbench {
         stripeButton(buffer, stripeArea, stripeArea.top() + 3, Icons.SEARCH, search != null);
         long errors = problems.count(Diagnostic.Severity.ERROR);
         int problemsY = stripeArea.bottom() - 2;
-        stripeButton(buffer, stripeArea, problemsY, Icons.PROBLEMS, showProblems);
-        if (errors > 0 && !showProblems) {
+        stripeButton(buffer, stripeArea, problemsY, Icons.PROBLEMS, showBottom && bottom == Bottom.PROBLEMS);
+        stripeButton(buffer, stripeArea, problemsY - 2, Icons.RUN, showBottom && bottom == Bottom.RUN);
+        if (errors > 0 && !(showBottom && bottom == Bottom.PROBLEMS)) {
             buffer.set(stripeArea.left() + 2, problemsY - 1, new Cell("•", Style.create().fg(Theme.RED).bg(Theme.GRAY2)));
         }
         stripeButton(buffer, rightStripeArea, rightStripeArea.top() + 1, Icons.STRUCTURE, showStructure);

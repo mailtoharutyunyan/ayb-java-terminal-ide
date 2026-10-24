@@ -1,7 +1,7 @@
 # Ա ayb
 
 A Java IDE that runs inside your terminal, laid out like IntelliJ IDEA's New UI: project tree,
-editor tabs, structure, problems, live compile errors, completion and go-to-definition —
+editor tabs, structure, problems, run console, live compile errors, completion and go-to-definition —
 with the mouse or the keyboard.
 
 Ayb uses the Eclipse JDT Language Server (jdtls) for code intelligence and draws its
@@ -41,6 +41,8 @@ jdtls — against the sample project in `~/Desktop/ayb-demo` and prints a pass/f
 | Ctrl+K | Show or hide the structure of the file |
 | Ctrl+Space | Complete code (also opens after typing `.`) |
 | Ctrl+B, F12, Ctrl+click | Go to definition |
+| Ctrl+R, or click ▶ in the gutter | Run the file's main class (or repeat the last run) |
+| Ctrl+F2 | Stop the running program |
 | F2 | Next problem in the file |
 | Ctrl+S | Save |
 | Ctrl+Z / Ctrl+Y | Undo / redo |

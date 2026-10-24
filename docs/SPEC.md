@@ -28,12 +28,19 @@ Colours are matched by value; no JetBrains code, icons or files are used.
 - Problems tool window grouped by file; status bar with the file path, caret, line endings, server state
 - Mouse: click, drag, double-click, wheel, tabs, resizable tree
 
+## v0.2 — done
+
+- Run: ▶ in the gutter next to `main` and its class, Ctrl+R, run widget in the toolbar
+- Builds through jdtls (`java/buildWorkspace`) and runs `java` with the project's runtime
+  class path (`java.project.getClasspaths`) — no Maven start-up per run
+- Run tool window: Rerun and Stop, ANSI colours, `File.java:42` links in stack traces
+- Programs read no standard input yet (they see end of file)
+
 ## Next
 
 | Version | Scope |
 |---|---|
-| v0.2 | Hover documentation, find in file, rename (Shift+F6), recent files |
-| v0.3 | Run configurations (main, Spring Boot, JUnit), run console with ANSI colours, gutter ▶ |
+| v0.3 | Hover documentation, find in file, rename (Shift+F6), recent files; JUnit and Spring Boot run configurations; program input |
 | v0.4 | Debugger through java-debug (breakpoints, stepping, variables, evaluate) |
 | v0.5 | Quick fixes (Alt+Enter), Generate, extract method/variable, organize imports, reformat |
 | v0.6 | Git: changes, diff, blame, commit (JGit) |

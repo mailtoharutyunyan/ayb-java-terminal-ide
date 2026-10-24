@@ -37,6 +37,9 @@ public final class Icons {
     public static final String LOCATE = glyph(0xEBF8);        // cod-target
     public static final String COLLAPSE_ALL = glyph(0xEAC5);  // cod-collapse_all
     public static final String HIDE = glyph(0xEABA);          // cod-chrome_minimize
+    public static final String RUN = glyph(0xF040A);          // md-play
+    public static final String RERUN = glyph(0xEBC0);         // cod-debug_rerun
+    public static final String STOP = glyph(0xF04DB);         // md-stop
     public static final String MODIFIED = "●";
     public static final String SEPARATOR = "›";
 
